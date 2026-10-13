@@ -18,7 +18,12 @@ import {
   LayoutItem,
   ResponsiveGridLayout as Responsive,
 } from "react-grid-layout";
-import { aspectRatio, getCompactor } from "react-grid-layout/core";
+import {
+  aspectRatio,
+  getCompactor,
+  getFirstCollision,
+  sortLayoutItemsByRowCol,
+} from "react-grid-layout/core";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import {
@@ -88,6 +93,31 @@ const FREE_PLACEMENT_COMPACTOR = getCompactor(null, false, true);
 // 4x4. Bucketed mode reproduces that geometry, so those layouts convert exactly.
 const LEGACY_GRID_COLS = 12;
 const LEGACY_TILE_ROWS = 4;
+
+// 0.18 saved new tiles at y 0 and only stacked them, in render order, at
+// render time, so converted layouts, and the ones 0.19 saved from them, can
+// share cells.
+function separateOverlappingTiles(
+  layout: Layout,
+  renderOrder: string[],
+): LayoutItem[] {
+  const placed: LayoutItem[] = [];
+  const byRenderOrder = [...layout].sort(
+    (a, b) => renderOrder.indexOf(a.i) - renderOrder.indexOf(b.i),
+  );
+
+  for (const item of sortLayoutItemsByRowCol(byRenderOrder)) {
+    let moved = item;
+    let collision = getFirstCollision(placed, moved);
+    while (collision && collision.y + collision.h > moved.y) {
+      moved = { ...moved, y: collision.y + collision.h };
+      collision = getFirstCollision(placed, moved);
+    }
+    placed.push(moved);
+  }
+
+  return layout.map((item) => placed.find((tile) => tile.i === item.i) ?? item);
+}
 
 type DraggableGridLayoutProps = {
   cameras: CameraConfig[];
@@ -364,7 +394,10 @@ export default function DraggableGridLayout({
           : cameras.map((camera) => camera?.name || "");
 
       const existing: LayoutItem[] = baseLayout
-        ? baseLayout.filter((layout) => cameraNames.includes(layout.i))
+        ? separateOverlappingTiles(
+            baseLayout.filter((layout) => cameraNames.includes(layout.i)),
+            cameraNames,
+          )
         : [];
       const placed = new Set(existing.map((layout) => layout.i));
 
