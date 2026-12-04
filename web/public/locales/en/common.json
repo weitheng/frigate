@@ -21,6 +21,7 @@
     "1hour": "1 hour",
     "12hours": "12 hours",
     "24hours": "24 hours",
+    "custom": "Custom...",
     "pm": "pm",
     "am": "am",
     "yr": "{{time}}yr",
@@ -215,6 +216,7 @@
       "hr": "Hrvatski (Croatian)",
       "bs": "Bosanski (Bosnian)",
       "sr": "Српски (Serbian)",
+      "srLatn": "Srpski (Serbian, Latin)",
       "sl": "Slovenščina (Slovenian)",
       "lt": "Lietuvių (Lithuanian)",
       "bg": "Български (Bulgarian)",
@@ -324,6 +326,10 @@
     "partial": "Part of the interface stopped working.",
     "copyDetails": "Copy details",
     "copyFailed": "Could not copy details to clipboard"
+  },
+  "plusRateLimited": {
+    "retryIn": "Frigate+ is rate limiting requests. Try again in {{duration}}.",
+    "retryLater": "Frigate+ is rate limiting requests. Try again later."
   },
   "selectItem": "Select {{item}}",
   "readTheDocumentation": "Read the documentation",

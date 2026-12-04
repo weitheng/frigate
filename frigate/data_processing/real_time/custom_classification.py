@@ -3,6 +3,7 @@
 import datetime
 import logging
 import os
+import time
 from typing import Any
 
 import cv2
@@ -16,8 +17,9 @@ from frigate.config.classification import CustomClassificationConfig
 from frigate.const import CLIPS_DIR, MODEL_CACHE_DIR
 from frigate.log import suppress_stderr_during
 from frigate.util.builtin import EventsPerSecond, InferenceSpeed, load_labels
+from frigate.util.classification import resize_classification_image
 from frigate.util.file import trim_oldest_files
-from frigate.util.image import calculate_region
+from frigate.util.image import calculate_region, write_image
 from frigate.util.object import box_overlaps
 
 from ..types import DataProcessorMetrics
@@ -67,7 +69,8 @@ class CustomStateClassificationProcessor(DeferredRealtimeProcessorApi):
         else:
             self.inference_speed = None
 
-        self.last_run = datetime.datetime.now().timestamp()
+        # monotonic so a backward wall clock step can't pause classification
+        self.last_run = time.monotonic()
         self.__build_detector()
 
     def __build_detector(self) -> None:
@@ -215,11 +218,12 @@ class CustomStateClassificationProcessor(DeferredRealtimeProcessorApi):
         should_run = False
 
         now = datetime.datetime.now().timestamp()
+        mono_now = time.monotonic()
         if (
             self.model_config.state_config.interval
-            and now > self.last_run + self.model_config.state_config.interval
+            and mono_now > self.last_run + self.model_config.state_config.interval
         ):
-            self.last_run = now
+            self.last_run = mono_now
             should_run = True
 
         if (
@@ -228,8 +232,8 @@ class CustomStateClassificationProcessor(DeferredRealtimeProcessorApi):
             and any([box_overlaps(crop, mb) for mb in frame_data.get("motion", [])])
         ):
             # classification should run at most once per second
-            if now > self.last_run + 1:
-                self.last_run = now
+            if mono_now > self.last_run + 1:
+                self.last_run = mono_now
                 should_run = True
 
         # Shortcut: always run if we have a pending state verification to complete
@@ -237,9 +241,9 @@ class CustomStateClassificationProcessor(DeferredRealtimeProcessorApi):
             not should_run
             and camera in self.state_history
             and self.state_history[camera]["pending_state"] is not None
-            and now > self.last_run + 0.5
+            and mono_now > self.last_run + 0.5
         ):
-            self.last_run = now
+            self.last_run = mono_now
             should_run = True
             logger.debug(
                 f"Running verification check for pending state: {self.state_history[camera]['pending_state']} ({self.state_history[camera]['consecutive_count']}/3)"
@@ -272,7 +276,7 @@ class CustomStateClassificationProcessor(DeferredRealtimeProcessorApi):
         cropped_frame = rgb[y1:y2, x1:x2]
 
         try:
-            resized_frame = cv2.resize(cropped_frame, (224, 224))
+            resized_frame = resize_classification_image(cropped_frame)
         except Exception:
             logger.warning("Failed to resize image for state classification")
             return
@@ -580,7 +584,7 @@ class CustomObjectClassificationProcessor(DeferredRealtimeProcessorApi):
         crop = rgb[y:y2, x:x2]
 
         try:
-            resized_crop = cv2.resize(crop, (224, 224))
+            resized_crop = resize_classification_image(crop)
         except Exception:
             logger.warning("Failed to resize image for object classification")
             return
@@ -744,5 +748,5 @@ def write_classification_attempt(
 
     file = os.path.join(folder, f"{event_id}-{timestamp}-{label}-{score}.webp")
     os.makedirs(folder, exist_ok=True)
-    cv2.imwrite(file, frame)
+    write_image(file, frame)
     trim_oldest_files(folder, max_files)

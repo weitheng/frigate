@@ -8,6 +8,9 @@ on:
       - ".github/DISCUSSION_TEMPLATE/**"
       - ".github/ISSUE_TEMPLATE/**"
 
+permissions:
+  contents: read
+
 env:
   DEFAULT_PYTHON: 3.11
 
@@ -124,5 +127,7 @@ jobs:
         run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m mypy --config-file frigate/mypy.ini frigate"
       - name: Check API spec is up to date
         run: devcontainer exec --workspace-folder . bash -lc "python3 generate_api_auth_spec.py --check"
+      - name: Check analytics schema is up to date
+        run: devcontainer exec --workspace-folder . bash -lc "python3 generate_analytics_schema.py --check"
       - name: Run unit tests in devcontainer
-        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m unittest"
+        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m frigate.test"
